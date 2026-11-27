@@ -135,6 +135,7 @@ async function main() {
     fs.mkdirSync(path.dirname(OUT), { recursive: true });
     fs.writeFileSync(OUT, JSON.stringify(output, null, 2));
     console.log(JSON.stringify(output, null, 2));
+    process.exit(0);
 }
 
 main().catch((err) => {

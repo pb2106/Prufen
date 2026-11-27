@@ -12,33 +12,33 @@
     "private_inputs": 8,
     "public_outputs": 2
   },
-  "cold_start_prove_ms": 1155.004,
+  "cold_start_prove_ms": 1352.563,
   "proving": {
-    "n": 100,
-    "min_ms": 855.149,
-    "median_ms": 1067.002,
-    "mean_ms": 1071.887,
-    "std_ms": 84.42,
-    "p95_ms": 1215.77,
-    "p99_ms": 1404.314,
-    "max_ms": 1404.314
+    "n": 30,
+    "min_ms": 903.13,
+    "median_ms": 1163.182,
+    "mean_ms": 1177.65,
+    "std_ms": 227.569,
+    "p95_ms": 1619.339,
+    "p99_ms": 1669.616,
+    "max_ms": 1669.616
   },
   "verification": {
-    "n": 100,
-    "min_ms": 12.999,
-    "median_ms": 24.199,
-    "mean_ms": 24.635,
-    "std_ms": 5.772,
-    "p95_ms": 34.096,
-    "p99_ms": 57.159,
-    "max_ms": 57.159
+    "n": 30,
+    "min_ms": 14.38,
+    "median_ms": 23.872,
+    "mean_ms": 23.769,
+    "std_ms": 6.416,
+    "p95_ms": 37.743,
+    "p99_ms": 38.192,
+    "max_ms": 38.192
   },
   "proof_size_bytes": {
-    "proof_json": 720,
+    "proof_json": 722,
     "public_signals_json": 282,
-    "total_json": 1002,
+    "total_json": 1004,
     "groth16_bn128_binary_compressed": 128,
     "groth16_bn128_binary_uncompressed": 256
   },
-  "peak_rss_mb": 547.91
+  "peak_rss_mb": 537.99
 }
