@@ -1,0 +1,27 @@
+{
+  "jwt_rs256_sign": {
+    "n": 100,
+    "median_ms": 45.3293,
+    "mean_ms": 45.9224,
+    "std_ms": 3.0395,
+    "p95_ms": 48.7528,
+    "p99_ms": 72.3307
+  },
+  "jwt_rs256_verify": {
+    "n": 100,
+    "median_ms": 0.1499,
+    "mean_ms": 0.1623,
+    "std_ms": 0.0456,
+    "p95_ms": 0.2448,
+    "p99_ms": 0.5268
+  },
+  "jwt_size_bytes": 490.7,
+  "sqlite_nullifier_insert": {
+    "n": 100,
+    "median_ms": 0.0056,
+    "mean_ms": 0.0061,
+    "std_ms": 0.0025,
+    "p95_ms": 0.0093,
+    "p99_ms": 0.0277
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "seed": 42,
+  "features": [
+    "req_rate_per_min",
+    "invalid_proof_ratio",
+    "replay_attempt_ratio",
+    "nonce_reuse_count",
+    "unique_src_entropy",
+    "inter_arrival_cv"
+  ],
+  "privacy_scope": {
+    "collected": [
+      "aggregate_window_rates",
+      "error_ratios",
+      "nonce_reuse_counts",
+      "source_ip_entropy"
+    ],
+    "not_collected": [
+      "user_id",
+      "sk",
+      "Huser",
+      "dob",
+      "nullifier_hash"
+    ],
+    "residual_observable": "Verifier backend still observes request timestamps and network IP entropy."
+  },
+  "split": {
+    "train_benign": 1400,
+    "test_benign": 600,
+    "test_attack": 300
+  },
+  "isolation_forest": {
+    "confusion_matrix": {
+      "tn": 588,
+      "fp": 12,
+      "fn": 0,
+      "tp": 300
+    },
+    "precision": 0.9615,
+    "recall_tpr": 1.0,
+    "f1": 0.9804,
+    "fpr": 0.02,
+    "roc_auc": 1.0,
+    "train_time_ms": 505.415,
+    "inference_time_ms": 76.159,
+    "per_sample_us": 84.621
+  },
+  "rate_limiter_baseline": {
+    "confusion_matrix": {
+      "tn": 520,
+      "fp": 80,
+      "fn": 225,
+      "tp": 75
+    },
+    "precision": 0.4839,
+    "recall_tpr": 0.25,
+    "f1": 0.3297,
+    "fpr": 0.1333,
+    "roc_auc": 0.7121,
+    "threshold_req_per_min": 40.0
+  }
+}

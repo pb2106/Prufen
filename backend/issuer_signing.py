@@ -25,7 +25,20 @@ def _require_env(name: str) -> str:
 
 
 def load_public_key() -> dict:
-    """Return the issuer's BabyJubJub public key { Ax, Ay } from env vars."""
+    """Return the issuer's BabyJubJub public key { Ax, Ay } from env vars or local key file."""
+    ax = os.environ.get("ISSUER_PUBKEY_AX")
+    ay = os.environ.get("ISSUER_PUBKEY_AY")
+    if ax and ay:
+        return {"Ax": ax, "Ay": ay}
+
+    from pathlib import Path
+    import json
+    key_file = Path(__file__).resolve().parent.parent / "issuer" / "keys" / "bjj_public_key.json"
+    if key_file.exists():
+        with open(key_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return {"Ax": str(data["Ax"]), "Ay": str(data["Ay"])}
+
     return {
         "Ax": _require_env("ISSUER_PUBKEY_AX"),
         "Ay": _require_env("ISSUER_PUBKEY_AY"),

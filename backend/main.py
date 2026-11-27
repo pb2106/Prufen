@@ -75,7 +75,7 @@ async def mock_verifier_webhook(
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import padding
     from cryptography.exceptions import InvalidSignature
-    from datetime import datetime
+    from datetime import datetime, timezone
     import crypto_utils
     
     if not x_prufen_signature or not x_prufen_timestamp:
@@ -84,7 +84,7 @@ async def mock_verifier_webhook(
     # Check timestamp (must be within 30 seconds)
     try:
         ts = int(x_prufen_timestamp)
-        now = int(datetime.utcnow().timestamp())
+        now = int(datetime.now(timezone.utc).timestamp())
         if abs(now - ts) > 30:
             raise HTTPException(status_code=400, detail="Webhook timestamp expired (replay protection)")
     except ValueError:

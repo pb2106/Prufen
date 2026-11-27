@@ -42,7 +42,8 @@ from main import app
 
 # ─── In-memory DB fixture ────────────────────────────────────────────────────
 
-_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+from sqlalchemy.pool import StaticPool
+_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 _Session = sessionmaker(autocommit=False, autoflush=False, bind=_engine)
 
 def override_get_db():
@@ -214,22 +215,54 @@ DUMMY_PROOF = {
     "protocol": "groth16",
     "curve": "bn128"
 }
-DUMMY_SIGNALS = ["1", "1", "2024", "1", "1", "18"]
+DUMMY_SIGNALS = ["1", "1001", "1", "1", "2024", "1", "1", "18", "1", "1"]
+
+
+def _bound_signals(req_json, nullifier="111222333444"):
+    from datetime import datetime
+    import issuer_signing
+    today = datetime.utcnow().date()
+    pub = issuer_signing.load_public_key()
+    return [
+        "1",
+        str(nullifier),
+        req_json["verifier"]["id_fe"],
+        req_json["nonce"],
+        str(today.year),
+        str(today.month),
+        str(today.day),
+        str(req_json["claim"]["min_age"]),
+        str(pub["Ax"]),
+        str(pub["Ay"]),
+    ]
 
 
 class TestApproveProofRequest:
-    def _approve(self, rid, nullifier="nullifier_abc123"):
+    def _approve(self, rid, nullifier="111222333444", req_json=None):
+        if req_json is None:
+            info = client.get(f"/api/proof-requests/{rid}").json()
+            from datetime import datetime
+            import issuer_signing
+            today = datetime.utcnow().date()
+            pub = issuer_signing.load_public_key()
+            signals = [
+                "1", str(nullifier), info["verifier_id_fe"], info["nonce"],
+                str(today.year), str(today.month), str(today.day),
+                str(info["min_age"]), str(pub["Ax"]), str(pub["Ay"]),
+            ]
+        else:
+            signals = _bound_signals(req_json, nullifier=nullifier)
         return client.post(f"/api/proof-requests/{rid}/approve", json={
             "proof": DUMMY_PROOF,
-            "public_signals": DUMMY_SIGNALS,
-            "nullifier_hash": nullifier
+            "public_signals": signals,
+            "nullifier_hash": str(nullifier)
         })
 
     @mock.patch("zk_verifier.verify_groth16_proof", return_value=True)
     def test_valid_proof_returns_success(self, mock_verify):
         create = _create_request()
         rid = create.json()["proof_request_id"]
-        r = self._approve(rid)
+        r = self._approve(rid, req_json=create.json())
         assert r.status_code == 200
         assert r.json()["status"] == "success"
         assert "proof_id" in r.json()
@@ -238,7 +271,7 @@ class TestApproveProofRequest:
     def test_invalid_proof_returns_400(self, mock_verify):
         create = _create_request()
         rid = create.json()["proof_request_id"]
-        r = self._approve(rid)
+        r = self._approve(rid, req_json=create.json())
         assert r.status_code == 400
 
     @mock.patch("zk_verifier.verify_groth16_proof", return_value=True)
@@ -246,13 +279,13 @@ class TestApproveProofRequest:
         """The same nullifier_hash must be rejected on second use."""
         create1 = _create_request()
         rid1 = create1.json()["proof_request_id"]
-        r1 = self._approve(rid1, nullifier="replay_nullifier_xyz")
+        r1 = self._approve(rid1, nullifier="999888777666", req_json=create1.json())
         assert r1.status_code == 200
 
         # Second proof request, same nullifier
         create2 = _create_request()
         rid2 = create2.json()["proof_request_id"]
-        r2 = self._approve(rid2, nullifier="replay_nullifier_xyz")
+        r2 = self._approve(rid2, nullifier="999888777666", req_json=create2.json())
         assert r2.status_code == 400
         assert "nullifier" in r2.json()["detail"].lower()
 

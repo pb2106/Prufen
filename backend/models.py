@@ -26,9 +26,12 @@ class ProofRequest(Base):
     proof_request_id = Column(String(50), primary_key=True)
     verifier_id = Column(String(50), nullable=False)
     claim_type = Column(String(100), nullable=False)  # e.g., "age_over_18"
+    min_age = Column(Integer, nullable=False, default=18)
+    nonce = Column(String(100), unique=True, index=True, nullable=False)
+    request_signature = Column(Text, nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     callback_url = Column(String(500), nullable=True)
-    status = Column(String(20), default="pending")  # pending, approved, expired
+    status = Column(String(20), default="pending")  # pending, approved, rejected, expired
     presentation_result = Column(Boolean, nullable=True)  # True (Pass) / False (Fail)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -78,7 +81,7 @@ class UsedNonce(Base):
     """Track used nonces to prevent replay attacks."""
     __tablename__ = "used_nonces"
 
-    nonce = Column(String(64), primary_key=True)
+    nonce = Column(String(100), primary_key=True)
     used_at = Column(DateTime(timezone=True), server_default=func.now())
     expires_at = Column(DateTime(timezone=True), nullable=False)
 
@@ -89,6 +92,8 @@ class NullifierRegistry(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     nullifier_hash = Column(String(100), unique=True, index=True, nullable=False)
+    verifier_id = Column(String(50), nullable=True)
+    nonce = Column(String(100), nullable=True)
     proof_id = Column(String(50), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -98,7 +103,7 @@ from typing import Optional
 class IssueCredentialRequest(BaseModel):
     commitment: str = Field(
         ...,
-        description="Poseidon(birthYear, birthMonth, birthDay, salt) expressed as a decimal string."
+        description="Poseidon(birthYear, birthMonth, birthDay, Huser) expressed as a decimal string."
     )
     user_id: str = Field(
         ...,

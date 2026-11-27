@@ -107,7 +107,70 @@ def generate_api_key() -> str:
     return f"pk_{secrets.token_urlsafe(32)}"
 
 
+BN128_FR_ORDER = 21888242871839275222246405745257275088548364400416034343698204186575808495617
+
+
+def verifier_id_to_field(verifier_id: str) -> str:
+    """Deterministically map a verifier_id string to a BN128 scalar field element."""
+    digest = hashlib.sha256(verifier_id.encode("utf-8")).digest()
+    val = int.from_bytes(digest, "big") % BN128_FR_ORDER
+    if val == 0:
+        val = 1
+    return str(val)
+
+
+def generate_field_nonce() -> str:
+    """Generate a cryptographically random 250-bit nonce < BN128_FR_ORDER as decimal string."""
+    val = secrets.randbits(250)
+    if val == 0:
+        val = 1
+    return str(val)
+
+
+def canonical_request_bytes(payload: dict) -> bytes:
+    """Canonical JSON serialization for signing/verifying proof requests."""
+    import json
+    return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def sign_proof_request(payload: dict) -> str:
+    """Sign a proof request payload with the backend RSA private key (base64)."""
+    import base64
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    private_key = load_private_key()
+    sig = private_key.sign(
+        canonical_request_bytes(payload),
+        padding.PKCS1v15(),
+        hashes.SHA256(),
+    )
+    return base64.b64encode(sig).decode("ascii")
+
+
+def verify_proof_request_signature(payload: dict, signature_b64: str) -> bool:
+    """Verify an RSA-SHA256 proof request signature."""
+    import base64
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.exceptions import InvalidSignature
+
+    try:
+        public_key = load_public_key()
+        sig = base64.b64decode(signature_b64)
+        public_key.verify(
+            sig,
+            canonical_request_bytes(payload),
+            padding.PKCS1v15(),
+            hashes.SHA256(),
+        )
+        return True
+    except (InvalidSignature, Exception):
+        return False
+
+
 # Initialize keys on module import if they don't exist
 if not os.path.exists(PRIVATE_KEY_PATH):
     print("🔐 Generating RSA key pair for first-time setup...")
     generate_rsa_keypair(PRIVATE_KEY_PATH, PUBLIC_KEY_PATH)
+

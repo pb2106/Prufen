@@ -884,3 +884,37 @@ Production deployment would additionally require:
 - revocation proofs
 - rate limiting
 - certificate transparency logs
+
+---
+
+## Reproducibility & Verification Commands (Revised Prototype)
+
+### 1. Circuit & Trusted Setup
+```bash
+circom circuits/age_verify.circom --r1cs --wasm --sym -o circuits/build
+npx --prefix circuits snarkjs r1cs info circuits/build/age_verify.r1cs
+```
+
+### 2. Security & Correctness Test Suites (Suites A–E)
+```bash
+# Suite A: Circuit correctness, private Huser, nullifier, and calendar/leap-year boundaries
+node tests/test_circuit.js
+
+# Suites B–E + Backend, OWASP & Issuance Pipeline
+.venv/bin/pytest tests/test_backend.py tests/test_owasp.py tests/test_verifier_security.py tests/test_privacy.py tests/test_ai_agent.py tests/test_issuance_pipeline.py -v
+```
+
+### 3. Benchmarks & Anomaly Detection Experiments
+```bash
+node benchmarks/run_benchmarks.js
+.venv/bin/python benchmarks/bench_baselines.py
+.venv/bin/python anomaly_detection/evaluate_detector.py
+```
+
+### 4. Documentation & Formal Model
+- Protocol specification: `docs/protocol_spec.md`
+- Threat model matrix: `docs/threat_model.md`
+- Security analysis & unlinkability proof: `docs/security_analysis.md`
+- Privacy leakage table: `docs/privacy_leakage.md`
+- Explicit limitations: `docs/limitations.md`
+- ProVerif symbolic model: `formal/protocol_model/prufen.pv`

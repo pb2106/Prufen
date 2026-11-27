@@ -31,7 +31,8 @@ from main import app
 
 # ─── In-memory DB ────────────────────────────────────────────────────────────
 
-_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False})
+from sqlalchemy.pool import StaticPool
+_engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 _Session = sessionmaker(autocommit=False, autoflush=False, bind=_engine)
 
 def override_get_db():
@@ -263,19 +264,30 @@ class TestReplayAttacks:
         rid1 = pr1.json()["proof_request_id"]
         rid2 = pr2.json()["proof_request_id"]
 
-        shared_nullifier = "shared_nullifier_owasp_test_111"
+        shared_nullifier = "1234567890987654321"
+        from datetime import datetime
+        import issuer_signing
+        today = datetime.utcnow().date()
+        pub = issuer_signing.load_public_key()
+
+        def mk_signals(pr_json):
+            return [
+                "1", shared_nullifier, pr_json["verifier"]["id_fe"], pr_json["nonce"],
+                str(today.year), str(today.month), str(today.day),
+                str(pr_json["claim"]["min_age"]), str(pub["Ax"]), str(pub["Ay"]),
+            ]
 
         with mock.patch("zk_verifier.verify_groth16_proof", return_value=True):
             r1 = client.post(f"/api/proof-requests/{rid1}/approve", json={
                 "proof": {"pi_a": [], "pi_b": [], "pi_c": [], "protocol": "groth16", "curve": "bn128"},
-                "public_signals": ["1"],
+                "public_signals": mk_signals(pr1.json()),
                 "nullifier_hash": shared_nullifier
             })
             assert r1.status_code == 200
 
             r2 = client.post(f"/api/proof-requests/{rid2}/approve", json={
                 "proof": {"pi_a": [], "pi_b": [], "pi_c": [], "protocol": "groth16", "curve": "bn128"},
-                "public_signals": ["1"],
+                "public_signals": mk_signals(pr2.json()),
                 "nullifier_hash": shared_nullifier
             })
             assert r2.status_code == 400

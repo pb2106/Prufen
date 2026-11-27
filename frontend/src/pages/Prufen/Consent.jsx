@@ -58,25 +58,32 @@ export default function Consent() {
 
         try {
             // --- 1. LOCAL CREDENTIAL ISSUANCE (If not already present) ---
-            // In a real app, the user would already have this in their wallet.
-            // For the demo, we generate it on the fly but store it locally.
+            // Holder secret sk and Huser = Poseidon(sk) stay strictly local in the wallet.
             let credential = JSON.parse(localStorage.getItem(`credential_${currentUser.id}`) || 'null');
             let birthDate = JSON.parse(localStorage.getItem(`birthdate_${currentUser.id}`) || 'null');
+            let holderSecret = localStorage.getItem(`sk_${currentUser.id}`);
+
+            const poseidon = await buildPoseidon();
+            const F = poseidon.F;
+
+            if (!holderSecret) {
+                const skBytes = crypto.getRandomValues(new Uint8Array(31));
+                holderSecret = BigInt('0x' + Array.from(skBytes).map(b => b.toString(16).padStart(2, '0')).join('')).toString();
+                localStorage.setItem(`sk_${currentUser.id}`, holderSecret);
+            }
+
+            const Huser = F.toString(poseidon([BigInt(holderSecret)]));
 
             if (!credential) {
-                // Mock user data
                 const birthYear = currentUser.id === 'usr_demo_adult' ? 1990 : 2010;
                 const birthMonth = 1;
                 const birthDay = 1;
-                const salt = Math.floor(Math.random() * 1000000000);
 
-                birthDate = { birthYear, birthMonth, birthDay, salt };
+                birthDate = { birthYear, birthMonth, birthDay };
                 localStorage.setItem(`birthdate_${currentUser.id}`, JSON.stringify(birthDate));
 
-                // Compute Poseidon commitment locally
-                const poseidon = await buildPoseidon();
-                const F = poseidon.F;
-                const hash = poseidon([birthYear, birthMonth, birthDay, salt]);
+                // Compute Poseidon(birthYear, birthMonth, birthDay, Huser) locally
+                const hash = poseidon([birthYear, birthMonth, birthDay, BigInt(Huser)]);
                 const commitment = F.toString(hash);
 
                 // Get signed credential from Issuer
@@ -85,7 +92,7 @@ export default function Consent() {
                     user_id: currentUser.id
                 }, {
                     headers: {
-                        'X-API-Key': 'issuer-dev-key-change-in-production' // From issuer/.env.example
+                        'X-API-Key': 'issuer-dev-key-change-in-production'
                     }
                 });
 
@@ -93,26 +100,38 @@ export default function Consent() {
                 localStorage.setItem(`credential_${currentUser.id}`, JSON.stringify(credential));
             }
 
-            // --- 2. LOCAL ZK PROOF GENERATION ---
-            const today = new Date();
-            const currentYear = today.getFullYear();
-            const currentMonth = today.getMonth() + 1;
-            const currentDay = today.getDate();
+            // --- 2. REQUEST VALIDATION & LOCAL ZK PROOF GENERATION ---
+            if (!request.verifier_id_fe || !request.nonce) {
+                throw new Error('Invalid proof request: missing verifierId or nonce.');
+            }
+            if (new Date(request.expires_at) <= new Date()) {
+                throw new Error('Proof request has expired.');
+            }
 
-            let minAge = 0;
-            if (request.claim_type === 'age_over_18') minAge = 18;
-            else if (request.claim_type === 'age_over_21') minAge = 21;
+            const now = new Date();
+            const currentYear = now.getUTCFullYear();
+            const currentMonth = now.getUTCMonth() + 1;
+            const currentDay = now.getUTCDate();
+
+            const minAge = request.min_age ?? (request.claim_type === 'age_over_21' ? 21 : 18);
 
             const input = {
+                sk: holderSecret,
+                Huser: Huser,
                 birthYear: birthDate.birthYear,
                 birthMonth: birthDate.birthMonth,
                 birthDay: birthDate.birthDay,
-                salt: birthDate.salt,
+                R8x: credential.R8x,
+                R8y: credential.R8y,
+                S: credential.S,
+                verifierId: request.verifier_id_fe,
+                nonce: request.nonce,
                 currentYear,
                 currentMonth,
                 currentDay,
                 minAge,
-                commitment: credential.commitment
+                Ax: credential.Ax,
+                Ay: credential.Ay
             };
 
             // Generate proof using window.snarkjs (loaded via script tag in index.html)
@@ -122,11 +141,10 @@ export default function Consent() {
                 "/zk/age_verify_final.zkey"
             );
 
-            // Generate a random nullifier to prevent replay attacks
-            const nullifier_hash = Array.from(crypto.getRandomValues(new Uint8Array(16)))
-                .map(b => b.toString(16).padStart(2, '0')).join('');
+            // Circuit publicSignals[1] is the domain-separated, nonce-bound nullifier
+            const nullifier_hash = publicSignals[1];
 
-            // --- 3. SEND ZK PROOF TO BACKEND (DOB is NOT sent) ---
+            // --- 3. SEND ZK PROOF TO BACKEND (DOB and Huser are NEVER sent) ---
             const res = await api.post(`/proof-requests/${request_id}/approve`, {
                 proof: proof,
                 public_signals: publicSignals,

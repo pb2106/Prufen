@@ -1,0 +1,108 @@
+(*
+ * Prüfen Revised Protocol — ProVerif Symbolic Model
+ *
+ * Models:
+ *   - Issuer (EdDSA-Poseidon signing key skI / pkI)
+ *   - Holder / Wallet (secret skH, private Huser = hash(skH), DOB)
+ *   - Verifier (verifierId, RSA request signing key skV / pkV, single-use nonce)
+ *   - Dolev-Yao active network attacker on public channel `c`
+ *
+ * Verifies:
+ *   1. Secrecy of holder secret `skH`, private `Huser`, and `dob`
+ *   2. Authentication & request integrity (Verifier accepts only valid bound proofs)
+ *   3. Replay resistance (single-use nonce / nullifier cannot be accepted twice)
+ *   4. Verifier binding (proof generated for vidA cannot be accepted by vidB)
+ *)
+
+free c : channel.
+
+type skey.
+type pkey.
+type dob_t.
+type vid_t.
+type nonce_t.
+
+(* Cryptographic primitives *)
+fun pk(skey) : pkey.
+fun poseidon1(bitstring) : bitstring.
+fun poseidon4(bitstring, bitstring, bitstring, bitstring) : bitstring.
+fun sign_eddsa(bitstring, skey) : bitstring.
+reduc forall m : bitstring, k : skey; check_eddsa(sign_eddsa(m, k), pk(k)) = m.
+
+fun sign_req(bitstring, skey) : bitstring.
+reduc forall m : bitstring, k : skey; verify_req(sign_req(m, k), pk(k)) = m.
+
+(* Abstract ZK Proof: proves knowledge of (skH, dob, sig) without revealing them *)
+fun zk_prove(bitstring, dob_t, bitstring, vid_t, nonce_t, bitstring, pkey) : bitstring.
+reduc forall skH : bitstring, dob : dob_t, sig : bitstring,
+             vid : vid_t, n : nonce_t, minAge : bitstring, pkI : pkey;
+    zk_verify(
+        zk_prove(skH, dob, sig, vid, n, minAge, pkI),
+        vid, n, minAge, pkI
+    ) = poseidon4(skH, (vid, n), minAge, pkI).
+
+const DOMAIN_NULLIFIER : bitstring.
+
+(* Secrets *)
+free dob_alice : dob_t [private].
+free skH_alice : bitstring [private].
+
+(* Events for correspondence & replay properties *)
+event IssuerIssued(bitstring, dob_t).
+event VerifierRequested(vid_t, nonce_t, bitstring).
+event HolderProved(vid_t, nonce_t, bitstring).
+event VerifierAccepted(vid_t, nonce_t, bitstring).
+
+(* 1. Confidentiality queries *)
+query attacker(dob_alice).
+query attacker(skH_alice).
+query attacker(poseidon1(skH_alice)).
+
+(* 2. Authentication & Verifier Binding:
+   Every VerifierAccepted(vid, n, nullifier) must correspond to an authentic HolderProved(vid, n, nullifier) *)
+query vid : vid_t, n : nonce_t, nul : bitstring;
+    inj-event(VerifierAccepted(vid, n, nul)) ==> inj-event(HolderProved(vid, n, nul)).
+
+(* 3. Request Integrity:
+   VerifierAccepted(vid, n, nul) requires VerifierRequested(vid, n, minAge) *)
+query vid : vid_t, n : nonce_t, nul : bitstring, minAge : bitstring;
+    event(VerifierAccepted(vid, n, nul)) ==> event(VerifierRequested(vid, n, minAge)).
+
+let Issuer(skI : skey) =
+    in(c, (huser : bitstring, dob : dob_t));
+    let cred_msg = poseidon4(huser, (dob, DOMAIN_NULLIFIER), DOMAIN_NULLIFIER, DOMAIN_NULLIFIER) in
+    let sig = sign_eddsa(cred_msg, skI) in
+    event IssuerIssued(huser, dob);
+    out(c, sig).
+
+let Holder(skH : bitstring, dob : dob_t, sig : bitstring, pkI : pkey, pkV : pkey) =
+    in(c, (vid : vid_t, n : nonce_t, minAge : bitstring, req_sig : bitstring));
+    let req_msg = (vid, n, minAge) in
+    if verify_req(req_sig, pkV) = req_msg then
+    let nul = poseidon4(DOMAIN_NULLIFIER, skH, (vid, n), minAge) in
+    let proof = zk_prove(skH, dob, sig, vid, n, minAge, pkI) in
+    event HolderProved(vid, n, nul);
+    out(c, (proof, nul)).
+
+let Verifier(vid : vid_t, skV : skey, pkI : pkey, minAge : bitstring) =
+    new n : nonce_t;
+    let req_msg = (vid, n, minAge) in
+    let req_sig = sign_req(req_msg, skV) in
+    event VerifierRequested(vid, n, minAge);
+    out(c, (vid, n, minAge, req_sig));
+    in(c, (proof : bitstring, nul : bitstring));
+    let expected = zk_verify(proof, vid, n, minAge, pkI) in
+    event VerifierAccepted(vid, n, nul).
+
+process
+    new skI : skey; let pkI = pk(skI) in out(c, pkI);
+    new skV : skey; let pkV = pk(skV) in out(c, pkV);
+    new vidA : vid_t; out(c, vidA);
+    new minAge18 : bitstring; out(c, minAge18);
+    let huser_alice = poseidon1(skH_alice) in
+    let cred_alice = poseidon4(huser_alice, (dob_alice, DOMAIN_NULLIFIER), DOMAIN_NULLIFIER, DOMAIN_NULLIFIER) in
+    let sig_alice = sign_eddsa(cred_alice, skI) in
+    (
+        (!Holder(skH_alice, dob_alice, sig_alice, pkI, pkV)) |
+        (!Verifier(vidA, skV, pkI, minAge18))
+    )

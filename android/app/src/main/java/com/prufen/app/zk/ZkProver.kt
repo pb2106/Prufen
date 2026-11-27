@@ -43,28 +43,42 @@ class ZkProver(private val context: Context) {
      * Generates a Groth16 proof using the hidden WebView.
      */
     suspend fun generateProof(
+        sk: String,
+        hUser: String,
         birthYear: Int,
         birthMonth: Int,
         birthDay: Int,
-        salt: String,
-        commitment: String,
+        r8x: String,
+        r8y: String,
+        s: String,
+        verifierId: String,
+        nonce: String,
         currentYear: Int,
         currentMonth: Int,
         currentDay: Int,
-        minAge: Int
+        minAge: Int,
+        ax: String,
+        ay: String
     ): String = suspendCancellableCoroutine { continuation ->
         proofContinuation = continuation
 
         val jsonInput = JSONObject().apply {
+            put("sk", sk)
+            put("Huser", hUser)
             put("birthYear", birthYear)
             put("birthMonth", birthMonth)
             put("birthDay", birthDay)
-            put("salt", salt)
-            put("commitment", commitment)
+            put("R8x", r8x)
+            put("R8y", r8y)
+            put("S", s)
+            put("verifierId", verifierId)
+            put("nonce", nonce)
             put("currentYear", currentYear)
             put("currentMonth", currentMonth)
             put("currentDay", currentDay)
             put("minAge", minAge)
+            put("Ax", ax)
+            put("Ay", ay)
         }
 
         // Send input to the WebView
